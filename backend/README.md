@@ -30,6 +30,7 @@ Backend REST API lokal untuk aplikasi **StudyTrack (Boho-Clay Edition)** sesuai 
 - `GET /api/tasks?search={query}&status={status}` — Daftar tugas & pencarian
 - `GET /api/tasks/:id` — Detail tugas lengkap
 - `POST /api/tasks` — Tambah tugas baru
+- `PATCH /api/tasks/:id` — Perbarui data tugas
 - `PATCH /api/tasks/:id/checklist/:itemId` (atau `PATCH /api/tasks/:id/checklist` dengan body `{ "item_id": "..." }`) — Toggle checklist & hitung ulang persentase
 - `PATCH /api/tasks/:id/complete` — Tandai tugas `Selesai`
 - `POST /api/tasks/:id/attachments` — Unggah file lampiran (`multipart/form-data`, field `file`)

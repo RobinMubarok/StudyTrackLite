@@ -350,9 +350,11 @@ Karena Flutter tidak disarankan terhubung langsung ke driver MongoDB demi keaman
    *Mengambil statistik agregasi (Total Tugas, Selesai, Sedang Dikerjakan, Belum Dimulai, dan Persentase) untuk **Halaman 2**.*
 3. `GET /api/tasks/:id`  
    *Mengambil data lengkap satu tugas (deskripsi, checklist, attachment, dosen) untuk **Halaman 3 (Endpoint Detail)**.*
-4. `PATCH /api/tasks/:id/checklist/:itemId`  
+4. `PATCH /api/tasks/:id`
+   *Memperbarui data tugas yang dapat diedit dari formulir tugas.*
+5. `PATCH /api/tasks/:id/checklist/:itemId`
    *Mengubah status centang pada item checklist di **Halaman 3**.*
-5. `PATCH /api/tasks/:id/complete`  
+6. `PATCH /api/tasks/:id/complete`
    *Mengubah status tugas menjadi `Selesai` saat tombol Clay hijau ditekan.*
-6. `POST /api/tasks/:id/attachments` & `DELETE /api/tasks/:id`  
+7. `POST /api/tasks/:id/attachments` & `DELETE /api/tasks/:id`
    *Menambah lampiran file atau menghapus tugas dari database.*

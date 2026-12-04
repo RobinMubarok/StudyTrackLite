@@ -85,6 +85,51 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+// PATCH /api/tasks/:id
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const editableFields = [
+      'course_code',
+      'course_name',
+      'task_title',
+      'subtitle',
+      'description',
+      'priority',
+      'status',
+      'weight_percentage',
+      'deadline',
+      'tags',
+      'lecturer',
+    ];
+    const updates = Object.fromEntries(
+      editableFields
+        .filter((field) => req.body?.[field] !== undefined)
+        .map((field) => [field, req.body[field]])
+    );
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Data tugas untuk diperbarui wajib disertakan',
+      });
+    }
+
+    const task = await CourseTask.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+
+    if (!task) {
+      return res.status(404).json({ success: false, message: 'Tugas tidak ditemukan' });
+    }
+
+    res.json({ success: true, data: task });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Shared handler for toggling/updating checklist item
 async function handleChecklistUpdate(req, res, next) {
   try {

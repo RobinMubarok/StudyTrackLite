@@ -6,17 +6,21 @@ import '../core/constants/app_colors.dart';
 import '../core/widgets/clay_card.dart';
 import '../core/widgets/clay_chip.dart';
 import '../models/course_task.dart';
+import 'course_task_detail_page.dart';
+import 'task_form_page.dart';
 import '../services/api_service.dart';
 
 class SearchCoursePage extends StatefulWidget {
-  const SearchCoursePage({super.key});
+  const SearchCoursePage({super.key, this.apiServiceFactory});
+
+  final ApiService Function()? apiServiceFactory;
 
   @override
   State<SearchCoursePage> createState() => _SearchCoursePageState();
 }
 
 class _SearchCoursePageState extends State<SearchCoursePage> {
-  final ApiService _apiService = ApiService();
+  late final ApiService _apiService;
   final TextEditingController _searchController = TextEditingController();
 
   late Future<List<CourseTask>> _tasksFuture;
@@ -35,6 +39,7 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
   @override
   void initState() {
     super.initState();
+    _apiService = widget.apiServiceFactory?.call() ?? ApiService();
     _tasksFuture = _apiService.fetchTasks();
   }
 
@@ -172,10 +177,49 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
     );
   }
 
+  Future<void> _openTask(CourseTask task) async {
+    FocusScope.of(context).unfocus();
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => CourseTaskDetailPage(taskId: task.id)),
+    );
+    if (changed == true && mounted) {
+      setState(() {
+        _tasksFuture = _apiService.fetchTasks(
+          search: _searchController.text.trim(),
+        );
+      });
+    }
+  }
+
+  Future<void> _addTask() async {
+    FocusScope.of(context).unfocus();
+    final created = await Navigator.of(
+      context,
+    ).push<CourseTask>(MaterialPageRoute(builder: (_) => const TaskFormPage()));
+    if (created != null && mounted) {
+      setState(() {
+        _tasksFuture = _apiService.fetchTasks(
+          search: _searchController.text.trim(),
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addTask,
+        backgroundColor: AppColors.terracotta,
+        foregroundColor: AppColors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Tambah Tugas',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: SafeArea(
         child: Stack(
           children: [
@@ -230,27 +274,35 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
                       return RefreshIndicator(
                         color: AppColors.terracotta,
                         onRefresh: _refreshTasks,
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-                          children: [
-                            _buildHeader(),
-                            const SizedBox(height: 27),
-                            _buildSearchBar(),
-                            const SizedBox(height: 28),
-                            _buildStatusFilters(tasks),
-                            const SizedBox(height: 34),
-                            _buildSectionHeader(visibleTasks.length),
-                            const SizedBox(height: 18),
-                            if (visibleTasks.isEmpty)
-                              _buildEmptyState()
-                            else
-                              ...visibleTasks.map(
-                                (task) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 20),
-                                  child: _buildTaskCard(task),
-                                ),
-                              ),
-                          ],
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildHeader(),
+                                const SizedBox(height: 27),
+                                _buildSearchBar(),
+                                const SizedBox(height: 28),
+                                _buildStatusFilters(tasks),
+                                const SizedBox(height: 34),
+                                _buildSectionHeader(visibleTasks.length),
+                                const SizedBox(height: 18),
+                                if (visibleTasks.isEmpty)
+                                  _buildEmptyState()
+                                else
+                                  ...visibleTasks.map(
+                                    (task) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 20,
+                                      ),
+                                      child: _buildTaskCard(task),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       );
                     },
@@ -261,7 +313,6 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNavigation(),
     );
   }
 
@@ -460,82 +511,94 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
       color: AppColors.surface,
       padding: const EdgeInsets.all(16),
       radius: 27,
-      onTap: () {
-        _showComingSoon('Detail ${task.taskTitle}');
-      },
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      onTap: () => _openTask(task),
+      child: Stack(
         children: [
-          Container(
-            width: 8,
-            decoration: BoxDecoration(
-              color: priorityColor,
-              borderRadius: BorderRadius.circular(10),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: Container(
+              width: 8,
+              decoration: BoxDecoration(
+                color: priorityColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
+          Padding(
+            padding: const EdgeInsets.only(left: 23),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 9,
-                  children: [
-                    _buildTag(task.courseName, AppColors.sage),
-                    _buildTag(task.priority, priorityColor),
-                    _buildTag(task.status, statusColor),
-                  ],
-                ),
-                const SizedBox(height: 23),
-                Text(
-                  task.taskTitle,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (task.courseCode.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    task.courseCode,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 17),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_rounded,
-                      size: 23,
-                      color: AppColors.terracotta,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _formatDeadline(task),
-                        style: TextStyle(
-                          color: task.isOverdue
-                              ? AppColors.danger
-                              : AppColors.textSecondary,
-                          fontSize: 14,
-                          fontWeight: task.isOverdue
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 9,
+                        children: [
+                          _buildTag(task.courseName, AppColors.sage),
+                          _buildTag(task.priority, priorityColor),
+                          _buildTag(task.status, statusColor),
+                        ],
+                      ),
+                      const SizedBox(height: 23),
+                      Text(
+                        task.taskTitle,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                  ],
+                      if (task.courseCode.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          task.courseCode,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 17),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_month_rounded,
+                            size: 23,
+                            color: AppColors.terracotta,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _formatDeadline(task),
+                              style: TextStyle(
+                                color: task.isOverdue
+                                    ? AppColors.danger
+                                    : AppColors.textSecondary,
+                                fontSize: 14,
+                                fontWeight: task.isOverdue
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 3),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textLight,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 3),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
         ],
       ),
     );
@@ -651,96 +714,6 @@ class _SearchCoursePageState extends State<SearchCoursePage> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBottomNavigation() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(25, 12, 25, 10),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.clayShadow,
-            offset: Offset(0, -4),
-            blurRadius: 15,
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: _buildNavigationItem(
-                icon: Icons.search_rounded,
-                label: 'Pencarian',
-                isSelected: true,
-                onTap: () {},
-              ),
-            ),
-            Expanded(
-              child: _buildNavigationItem(
-                icon: Icons.bar_chart_rounded,
-                label: 'Capaian',
-                isSelected: false,
-                onTap: () => _showComingSoon('Dashboard Capaian'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavigationItem({
-    required IconData icon,
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 56,
-            height: 48,
-            decoration: BoxDecoration(
-              color: isSelected ? AppColors.terracotta : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: isSelected
-                  ? const [
-                      BoxShadow(
-                        color: AppColors.clayShadow,
-                        offset: Offset(3, 5),
-                        blurRadius: 10,
-                      ),
-                    ]
-                  : [],
-            ),
-            child: Icon(
-              icon,
-              color: isSelected ? AppColors.white : AppColors.textSecondary,
-              size: 27,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: isSelected
-                  ? AppColors.terracotta
-                  : AppColors.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }

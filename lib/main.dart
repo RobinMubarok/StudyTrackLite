@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'core/theme/app_theme.dart';
 import 'pages/search_course_page.dart';
+import 'services/api_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -9,7 +10,9 @@ void main() {
 }
 
 class StudyTrackApp extends StatelessWidget {
-  const StudyTrackApp({super.key});
+  const StudyTrackApp({super.key, this.apiServiceFactory});
+
+  final ApiService Function()? apiServiceFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +20,7 @@ class StudyTrackApp extends StatelessWidget {
       title: 'StudyTrack',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const SearchCoursePage(),
+      home: SearchCoursePage(apiServiceFactory: apiServiceFactory),
     );
   }
 }

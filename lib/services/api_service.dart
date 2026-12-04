@@ -79,6 +79,51 @@ class ApiService {
     );
   }
 
+  Future<CourseTask> uploadAttachment(
+    String taskId, {
+    required String fileName,
+    required int fileSize,
+    required Stream<List<int>> fileStream,
+  }) async {
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('$baseUrl/tasks/$taskId/attachments'),
+          )
+          ..headers['Accept'] = 'application/json'
+          ..files.add(
+            http.MultipartFile(
+              'file',
+              fileStream,
+              fileSize,
+              filename: fileName,
+            ),
+          );
+
+    try {
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(const Duration(minutes: 2));
+      final response = await http.Response.fromStream(streamedResponse)
+          .timeout(const Duration(minutes: 2));
+      final decoded = _decodeResponse(response);
+      final data = decoded['data'];
+      if (data is! Map) {
+        throw const FormatException('Data tugas tidak ditemukan.');
+      }
+
+      return CourseTask.fromJson(Map<String, dynamic>.from(data));
+    } on SocketException {
+      throw Exception(
+        'Tidak dapat terhubung ke backend. Periksa koneksi dan server.',
+      );
+    } on TimeoutException {
+      throw Exception('Unggah lampiran terlalu lama. Coba lagi.');
+    } on FormatException catch (error) {
+      throw Exception(error.message);
+    }
+  }
+
   Future<CourseTask> toggleChecklist(
     String taskId,
     String itemId,
@@ -145,19 +190,7 @@ class ApiService {
         default:
           throw ArgumentError.value(method, 'method', 'Metode tidak didukung');
       }
-      final decoded = jsonDecode(response.body);
-
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Format respons backend tidak valid.');
-      }
-
-      if (response.statusCode >= 200 &&
-          response.statusCode < 300 &&
-          decoded['success'] == true) {
-        return decoded;
-      }
-
-      throw Exception(decoded['message'] ?? 'Permintaan ke backend gagal.');
+      return _decodeResponse(response);
     } on SocketException {
       throw Exception(
         'Tidak dapat terhubung ke backend. Periksa koneksi dan server.',
@@ -167,6 +200,22 @@ class ApiService {
     } on FormatException catch (e) {
       throw Exception(e.message);
     }
+  }
+
+  Map<String, dynamic> _decodeResponse(http.Response response) {
+    final decoded = jsonDecode(response.body);
+
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format respons backend tidak valid.');
+    }
+
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        decoded['success'] == true) {
+      return decoded;
+    }
+
+    throw Exception(decoded['message'] ?? 'Permintaan ke backend gagal.');
   }
 
   void dispose() {

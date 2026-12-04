@@ -42,6 +42,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Informasi Tugas'), findsOneWidget);
+    expect(find.text('Pilih Lampiran'), findsOneWidget);
     await tester.ensureVisible(find.text('Simpan Tugas'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan Tugas'));

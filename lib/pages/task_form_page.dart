@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
@@ -18,6 +19,7 @@ class TaskFormPage extends StatefulWidget {
 class _TaskFormPageState extends State<TaskFormPage> {
   final _formKey = GlobalKey<FormState>();
   final ApiService _apiService = ApiService();
+  final List<_PendingAttachment> _pendingAttachments = [];
 
   late final TextEditingController _courseNameController;
   late final TextEditingController _courseCodeController;
@@ -34,6 +36,7 @@ class _TaskFormPageState extends State<TaskFormPage> {
   late DateTime _deadline;
   late String _priority;
   late String _status;
+  CourseTask? _savedTask;
   bool _isSaving = false;
 
   bool get _isEditing => widget.task != null;
@@ -42,6 +45,7 @@ class _TaskFormPageState extends State<TaskFormPage> {
   void initState() {
     super.initState();
     final task = widget.task;
+    _savedTask = task;
     _courseNameController = TextEditingController(text: task?.courseName ?? '');
     _courseCodeController = TextEditingController(text: task?.courseCode ?? '');
     _titleController = TextEditingController(text: task?.taskTitle ?? '');
@@ -131,6 +135,44 @@ class _TaskFormPageState extends State<TaskFormPage> {
     });
   }
 
+  Future<void> _pickAttachments() async {
+    if (_isSaving) return;
+
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.any);
+      if (!mounted || files.isEmpty) return;
+
+      final selectedFiles = <_PendingAttachment>[];
+      final rejectedFiles = <String>[];
+      for (final file in files) {
+        final size = file.lengthSync() ?? await file.length();
+        if (size == null || size > 25 * 1024 * 1024) {
+          rejectedFiles.add(file.name);
+          continue;
+        }
+        final alreadyAdded = _pendingAttachments.any(
+          (attachment) => attachment.file.uri == file.uri,
+        );
+        if (!alreadyAdded) {
+          selectedFiles.add(_PendingAttachment(file: file, size: size));
+        }
+      }
+
+      if (!mounted) return;
+      if (selectedFiles.isNotEmpty) {
+        setState(() => _pendingAttachments.addAll(selectedFiles));
+      }
+      if (rejectedFiles.isNotEmpty) {
+        _showMessage(
+          'Lampiran harus dapat dibaca dan berukuran maksimal 25 MB: '
+          '${rejectedFiles.join(', ')}',
+        );
+      }
+    } catch (error) {
+      if (mounted) _showMessage('Gagal memilih lampiran: $error');
+    }
+  }
+
   Future<void> _saveTask() async {
     final form = _formKey.currentState;
     if (_isSaving || form == null || !form.validate()) return;
@@ -160,22 +202,57 @@ class _TaskFormPageState extends State<TaskFormPage> {
     };
 
     setState(() => _isSaving = true);
+    var taskSaved = false;
     try {
-      final task = _isEditing
-          ? await _apiService.updateTask(widget.task!.id, payload)
-          : await _apiService.createTask(payload);
-      if (mounted) Navigator.pop(context, task);
+      var savedTask = _savedTask == null
+          ? await _apiService.createTask(payload)
+          : await _apiService.updateTask(_savedTask!.id, payload);
+      taskSaved = true;
+      if (!mounted) return;
+      setState(() => _savedTask = savedTask);
+
+      for (final attachment in List<_PendingAttachment>.of(
+        _pendingAttachments,
+      )) {
+        savedTask = await _apiService.uploadAttachment(
+          savedTask.id,
+          fileName: attachment.file.name,
+          fileSize: attachment.size,
+          fileStream: attachment.file.readAsByteStream(),
+        );
+        if (!mounted) return;
+        setState(() {
+          _savedTask = savedTask;
+          _pendingAttachments.remove(attachment);
+        });
+      }
+
+      if (mounted) Navigator.pop(context, savedTask);
     } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.toString()),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.terracotta,
-        ),
+      _showMessage(
+        taskSaved
+            ? 'Tugas tersimpan, tetapi lampiran gagal diunggah: $error'
+            : error.toString(),
       );
     }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.terracotta,
+      ),
+    );
+  }
+
+  String _formatFileSize(int size) {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
+    return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   String _formatDeadline(DateTime value) {
@@ -337,6 +414,8 @@ class _TaskFormPageState extends State<TaskFormPage> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 18),
+                    _buildAttachments(),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -381,6 +460,82 @@ class _TaskFormPageState extends State<TaskFormPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildAttachments() {
+    final savedAttachments = _savedTask?.attachments ?? [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Lampiran', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 9),
+        OutlinedButton.icon(
+          onPressed: _isSaving ? null : _pickAttachments,
+          icon: const Icon(Icons.attach_file_rounded),
+          label: const Text('Pilih Lampiran'),
+        ),
+        if (savedAttachments.isEmpty && _pendingAttachments.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 5),
+            child: Text(
+              'Belum ada lampiran',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            ),
+          ),
+        for (final attachment in savedAttachments)
+          _attachmentTile(
+            name: attachment.fileName,
+            detail: '${attachment.fileType} • ${attachment.fileSize}',
+            icon: Icons.insert_drive_file_rounded,
+          ),
+        for (var index = 0; index < _pendingAttachments.length; index++)
+          _attachmentTile(
+            name: _pendingAttachments[index].file.name,
+            detail:
+                '${_formatFileSize(_pendingAttachments[index].size)} • '
+                'Menunggu diunggah',
+            icon: Icons.upload_file_rounded,
+            onRemove: _isSaving
+                ? null
+                : () => setState(() => _pendingAttachments.removeAt(index)),
+          ),
+        const SizedBox(height: 4),
+        const Text(
+          'Maksimal 25 MB per file',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+        ),
+      ],
+    );
+  }
+
+  Widget _attachmentTile({
+    required String name,
+    required String detail,
+    required IconData icon,
+    VoidCallback? onRemove,
+  }) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: Icon(icon, color: AppColors.terracotta),
+      title: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(detail),
+      trailing: onRemove == null
+          ? null
+          : IconButton(
+              tooltip: 'Hapus pilihan',
+              onPressed: onRemove,
+              icon: const Icon(Icons.close_rounded),
+            ),
     );
   }
 
@@ -449,4 +604,11 @@ class _TaskFormPageState extends State<TaskFormPage> {
       onChanged: _isSaving ? null : onChanged,
     );
   }
+}
+
+class _PendingAttachment {
+  const _PendingAttachment({required this.file, required this.size});
+
+  final PlatformFile file;
+  final int size;
 }
